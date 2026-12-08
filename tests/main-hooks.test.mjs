@@ -262,8 +262,10 @@ test('updaterHook intercepts install, forces silent non-force-run, and spawns re
   assert.equal(ok, true);
   assert.deepEqual(installCalls, [{ isSilent: true, isForceRunAfter: false }]);
   assert.equal(spawns.length, 1);
-  assert.match(spawns[0].cmd, /cmd\.exe/i);
-  assert.ok(spawns[0].args.some((a) => /powershell\.exe/i.test(a)));
+  assert.match(spawns[0].cmd, /wscript\.exe/i);
+  assert.ok(spawns[0].args.some((a) => /launch-hidden\.vbs$/i.test(a)));
+  assert.ok(spawns[0].args.some((a) => /repatch-after-update\.ps1$/i.test(a)));
+  assert.equal(spawns[0].opts.windowsHide, true);
   const relaunchIdx = spawns[0].args.indexOf('-Relaunch');
   assert.ok(relaunchIdx >= 0);
   assert.equal(spawns[0].args[relaunchIdx + 1], '1');
@@ -324,10 +326,14 @@ test('loader skips webview guest contents and injects only Antigravity UI window
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('updaterHook real detached cmd->powershell spawn executes script even with spaces', { skip: process.platform !== 'win32' }, async () => {
+test('updaterHook real detached wscript->conhost->powershell spawn executes script even with spaces', { skip: process.platform !== 'win32' }, async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'updater spawn '));
   const baseDir = path.join(tmpRoot, 'base dir');
   fs.mkdirSync(path.join(baseDir, 'scripts'), { recursive: true });
+  fs.copyFileSync(
+    path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'scripts', 'launch-hidden.vbs'),
+    path.join(baseDir, 'scripts', 'launch-hidden.vbs')
+  );
   const flag = path.join(tmpRoot, 'done flag.txt');
   fs.writeFileSync(
     path.join(baseDir, 'scripts', 'repatch-after-update.ps1'),

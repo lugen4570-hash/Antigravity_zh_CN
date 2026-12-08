@@ -140,7 +140,7 @@
     "replace": "很高兴见到你，$1。接下来做什么？"
   },
   {
-    "pattern": "^Toggle ([A-Z][A-Za-z0-9 ._-]{1,40})$",
+    "pattern": "^Toggle ([A-Za-z0-9 ._-]{1,50})$",
     "replace": "切换 $1"
   },
   {
@@ -250,5 +250,77 @@
   {
     "pattern": "^You have reached your (.+?) limit, it will (?:fully )?refresh in (.+)\\.$",
     "replace": "已达到 $1 配额上限，将在 $2 后刷新。"
+  },
+  {
+    "pattern": "^Thought for (\\d+[smhd](?: \\d+[smhd])*)$",
+    "replace": "已思考 $1"
+  },
+  {
+    "pattern": "^Thinking for (\\d+[smhd](?: \\d+[smhd])*)$",
+    "replace": "正在思考 $1"
+  },
+  {
+    "pattern": "^Context window (\\d+)% full$",
+    "replace": "上下文窗口已用 $1%"
+  },
+  {
+    "pattern": "^Context window (?:about )?(\\d+)% full, compacted since the last response$",
+    "replace": "上下文窗口已用约 $1%（自上次回复后已压缩）"
+  },
+  {
+    "pattern": "^(\\d+)% of the context window used$",
+    "replace": "已使用 $1% 的上下文窗口"
+  },
+  {
+    "pattern": "^(\\d+) tools? enabled$",
+    "replace": "已启用 $1 个工具"
+  },
+  {
+    "pattern": "^Plan, (\\d+) of (\\d+) steps? done$",
+    "replace": "计划：已完成 $1 / $2 步"
+  },
+  {
+    "pattern": "^(\\d+)/(\\d+) steps?\\. Show plan$",
+    "replace": "第 $1 / $2 步（显示计划）"
+  },
+  {
+    "pattern": "^(\\d+)/(\\d+) steps?$",
+    "replace": "第 $1 / $2 步"
+  },
+  {
+    "pattern": "^(\\d+) tasks? running$",
+    "replace": "$1 个任务正在运行"
+  },
+  {
+    "pattern": "^Select Sidebar Item (\\d+)$",
+    "replace": "选择侧边栏第 $1 项"
+  },
+  {
+    "pattern": "^Show submitted \\((\\d+)\\)$",
+    "replace": "显示已提交 ($1)"
+  },
+  {
+    "pattern": "^Show more \\((\\d+)\\)$",
+    "replace": "显示更多 ($1)"
+  },
+  {
+    "pattern": "^Show all \\((\\d+)\\)$",
+    "replace": "显示全部 ($1)"
+  },
+  {
+    "pattern": "^Reset \\((\\d+)\\)$",
+    "replace": "重置 ($1)"
+  },
+  {
+    "pattern": "^Generation Steps \\((\\d+)\\)$",
+    "replace": "生成步骤 ($1)"
+  },
+  {
+    "pattern": "^Enable Best-of-(\\d+)$",
+    "replace": "启用 Best-of-$1"
+  },
+  {
+    "pattern": "^Don't show this for (\\d+) days?$",
+    "replace": "$1 天内不再显示"
   }
 ]

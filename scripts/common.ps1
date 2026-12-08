@@ -107,6 +107,59 @@ function Invoke-AsarPatchAndScan {
       Write-I18nLog -BaseDir $BaseDir -Message "Non-fatal scan warning: $_"
     }
   }
+
+  $dictUpdater = Join-Path $BaseDir "scripts\auto-update-dict.mjs"
+  if (Test-Path $dictUpdater) {
+    try {
+      & node $dictUpdater $BaseDir $resDir | Out-Null
+    } catch {
+      Write-I18nLog -BaseDir $BaseDir -Message "Non-fatal dict auto-update warning: $_"
+    }
+  }
+}
+
+function Invoke-DictSyncIfNeeded {
+  param(
+    [string]$BaseDir,
+    [string]$AsarPath
+  )
+  $dictUpdater = Join-Path $BaseDir "scripts\auto-update-dict.mjs"
+  if (-not (Test-Path $dictUpdater) -or -not (Test-Path $AsarPath)) {
+    return
+  }
+
+  $resDir = Split-Path -Parent $AsarPath
+  $lsPath = Join-Path $resDir "bin\language_server.exe"
+  $statePath = Join-Path $BaseDir "logs\dict-sync-state.json"
+
+  $shouldRun = $false
+  if (-not (Test-Path $statePath)) {
+    $shouldRun = $true
+  } else {
+    try {
+      $state = Get-Content $statePath -Raw | ConvertFrom-Json
+      $asarSize = (Get-Item $AsarPath).Length
+      $lsSize = if (Test-Path $lsPath) { (Get-Item $lsPath).Length } else { 0 }
+      if ($state.asarSize -ne $asarSize -or $state.lsSize -ne $lsSize) {
+        $shouldRun = $true
+      } elseif ($state.remainingUntranslated -gt 0) {
+        $lastSync = [datetimeoffset]::Parse($state.lastSyncAt).UtcDateTime
+        if (((Get-Date).ToUniversalTime() - $lastSync).TotalHours -ge 6) {
+          $shouldRun = $true
+        }
+      }
+    } catch {
+      $shouldRun = $true
+    }
+  }
+
+  if ($shouldRun) {
+    try {
+      & node $dictUpdater $BaseDir $resDir | Out-Null
+    } catch {
+      Write-I18nLog -BaseDir $BaseDir -Message "Non-fatal dict sync warning: $_"
+    }
+  }
 }
 
 function Show-I18nToast {

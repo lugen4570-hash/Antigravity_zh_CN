@@ -6,17 +6,31 @@ import { pathToFileURL } from 'node:url';
 import { readAsar } from '../patcher/asar-patch.mjs';
 
 const ASAR_TEXT_RE = /['"`]([A-Z][A-Za-z0-9 ,.&'()\/:?!+\-@%]{2,180})['"`]/g;
-const JSX_PROP_RE = /(?:children|label|title|subtitle|placeholder|aria-label|description|tooltip|heading|text|emptyText|buttonText|shortDescription|longDescription|displayName|confirmLabel|cancelLabel|submitLabel)\s*:\s*["']([A-Z][A-Za-z0-9 ,.&'()\/:?!+\-\u2026@%]{1,180})["']/g;
-const JSX_CHILD_RE = /\.createElement\([^,]+,(?:null|\{[^}]{0,350}\}),["']([A-Z][A-Za-z0-9 ,.&'()\/:?!+\-\u2026@%]{1,180})["']/g;
+const ASAR_UI_LABEL_RE = /(?:label|title|message|detail|toolTip|tooltip|placeholder|heading|subtitle|buttonText|confirmLabel|cancelLabel)\s*:\s*["']([^"'\r\n]{2,140})["']/g;
+const HTML_TEXT_RE = />([A-Z][^<>{}\r\n]{2,120})</g;
+
+const PROP_KEY = '(?:children|label|title|subtitle|placeholder|aria-label|description|tooltip|heading|text|emptyText|buttonText|shortDescription|longDescription|displayName|confirmLabel|cancelLabel|submitLabel)';
+const CLEAN_STR = '["\']([A-Z+][A-Za-z0-9 ,.&\'()\\/:?!+\\-\\u2026\\u203a@%]{1,185})["\']';
+
+const JSX_PROP_RE = new RegExp(`${PROP_KEY}\\s*:\\s*${CLEAN_STR}`, 'g');
+const JSX_PROP_TERNARY_RE = new RegExp(`${PROP_KEY}\\s*:\\s*[^,}\\r\\n]{1,60}\\?\\s*${CLEAN_STR}\\s*:\\s*${CLEAN_STR}`, 'g');
+const JSX_CHILD_RE = new RegExp(`\\.createElement\\([^,]+,(?:null|\\{[^}]{0,350}\\}),\\s*${CLEAN_STR}`, 'g');
+const JSX_CHILD_TERNARY_RE = new RegExp(`\\.createElement\\([^,]+,(?:null|\\{[^}]{0,350}\\}),\\s*[^,)\\r\\n]{1,60}\\?\\s*${CLEAN_STR}\\s*:\\s*${CLEAN_STR}`, 'g');
 const QUOTED_UI_RE = /["']([A-Z][a-z]+(?: [A-Za-z0-9,&'()\/+\-%@]{1,28}){0,18}[.?!\u2026:]?)["']/g;
 
 function looksLikeUiLabel(str) {
-  if (!str || str.length < 2 || str.length > 180) return false;
+  if (!str || str.length < 2 || str.length > 185) return false;
+  if (!/[A-Za-z]/.test(str)) return false;
   if (/^[A-Z0-9_]+$/.test(str)) return false;
   if (/^[A-Z][a-z]+[A-Z][A-Za-z0-9]*$/.test(str)) return false;
-  if (/^(https?|wss?|file|node_modules|application\/|text\/|image\/)/i.test(str)) return false;
+  if (/^(https?|wss?|file|antigravity|plugin|data|node_modules|application\/|text\/|image\/)/i.test(str)) return false;
   if (/[{}[\]$;=<>\\]/.test(str)) return false;
   if (str.includes('  ')) return false;
+  // Filter obvious incomplete fragments like "Show more (" or trailing quote/delimiter noise
+  const openParens = (str.match(/\(/g) || []).length;
+  const closeParens = (str.match(/\)/g) || []).length;
+  if (openParens > closeParens && str.endsWith('(')) return false;
+  if (/^['":,\s]+$/.test(str) || str.includes("', '") || str.includes("' : '")) return false;
   return true;
 }
 
@@ -27,14 +41,12 @@ export function readEmbeddedZipEntry(exePath, targetName) {
   if (!fs.existsSync(exePath)) return null;
   const buf = fs.readFileSync(exePath);
   const eocdSig = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
-  // Search backward from end for EOCD
   let eocdPos = buf.lastIndexOf(eocdSig);
   while (eocdPos !== -1) {
     if (eocdPos + 22 <= buf.length) {
       const cdSize = buf.readUInt32LE(eocdPos + 12);
       const cdOffsetInZip = buf.readUInt32LE(eocdPos + 16);
       const totalEntries = buf.readUInt16LE(eocdPos + 10);
-      // Since ZIP is embedded inside an executable, compute zipBase from EOCD - cdSize - cdOffsetInZip
       const zipBase = eocdPos - cdSize - cdOffsetInZip;
       if (zipBase >= 0 && zipBase + cdOffsetInZip + cdSize === eocdPos && totalEntries > 0) {
         let p = zipBase + cdOffsetInZip;
@@ -65,8 +77,29 @@ export function readEmbeddedZipEntry(exePath, targetName) {
   return null;
 }
 
-export function extractFromAsar(asarPath) {
+export function extractCleanFromAsar(asarPath) {
   const results = new Set();
+  if (!fs.existsSync(asarPath)) return [];
+  const parsed = readAsar(asarPath);
+  for (const [relPath, buf] of parsed.files.entries()) {
+    if (!relPath.startsWith('dist/')) continue;
+    const text = buf.toString('utf8');
+    for (const re of [ASAR_UI_LABEL_RE, HTML_TEXT_RE]) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        const s = m[1].trim();
+        if (looksLikeUiLabel(s) && !/^[a-z0-9_.-]+$/.test(s)) {
+          results.add(s);
+        }
+      }
+    }
+  }
+  return [...results].sort();
+}
+
+export function extractFromAsar(asarPath) {
+  const results = new Set(extractCleanFromAsar(asarPath));
   if (!fs.existsSync(asarPath)) return [];
   const parsed = readAsar(asarPath);
   for (const [relPath, buf] of parsed.files.entries()) {
@@ -82,13 +115,13 @@ export function extractFromAsar(asarPath) {
   return [...results].sort();
 }
 
-export function extractFromLanguageServer(lsPath) {
+export function extractCleanFromLanguageServer(lsPath) {
   const results = new Set();
   const mainJsBuf = readEmbeddedZipEntry(lsPath, 'main.js');
   if (!mainJsBuf) return [];
   const text = mainJsBuf.toString('utf8');
 
-  for (const re of [JSX_PROP_RE, JSX_CHILD_RE, QUOTED_UI_RE]) {
+  for (const re of [JSX_PROP_RE, JSX_CHILD_RE]) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(text)) !== null) {
@@ -96,7 +129,42 @@ export function extractFromLanguageServer(lsPath) {
       if (looksLikeUiLabel(s)) results.add(s);
     }
   }
+  for (const re of [JSX_PROP_TERNARY_RE, JSX_CHILD_TERNARY_RE]) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const s1 = m[1].trim();
+      const s2 = m[2].trim();
+      if (looksLikeUiLabel(s1)) results.add(s1);
+      if (looksLikeUiLabel(s2)) results.add(s2);
+    }
+  }
   return [...results].sort();
+}
+
+export function extractFromLanguageServer(lsPath) {
+  const results = new Set(extractCleanFromLanguageServer(lsPath));
+  const mainJsBuf = readEmbeddedZipEntry(lsPath, 'main.js');
+  if (!mainJsBuf) return [];
+  const text = mainJsBuf.toString('utf8');
+
+  QUOTED_UI_RE.lastIndex = 0;
+  let m;
+  while ((m = QUOTED_UI_RE.exec(text)) !== null) {
+    const s = m[1].trim();
+    if (looksLikeUiLabel(s)) results.add(s);
+  }
+  return [...results].sort();
+}
+
+export function extractCleanUiStrings(asarPath, lsPath) {
+  const asarStrings = extractCleanFromAsar(asarPath);
+  const lsStrings = extractCleanFromLanguageServer(lsPath);
+  return {
+    asar: asarStrings,
+    languageServer: lsStrings,
+    combined: [...new Set([...asarStrings, ...lsStrings])].sort(),
+  };
 }
 
 export function extractAllUiStrings(asarPath, lsPath) {
@@ -140,6 +208,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const base = resolveDefaultResourceBase();
   const asarPath = process.argv[2] || path.join(base, 'app.asar');
   const lsPath = process.argv[3] || resolveLanguageServerPath(base);
-  const out = extractAllUiStrings(asarPath, lsPath);
+  const cleanOnly = process.argv.includes('--clean');
+  const out = cleanOnly ? extractCleanUiStrings(asarPath, lsPath) : extractAllUiStrings(asarPath, lsPath);
   console.log(JSON.stringify(out, null, 2));
 }

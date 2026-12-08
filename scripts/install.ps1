@@ -32,9 +32,11 @@ if (-not (Test-Path $cfgDest) -and (Test-Path $cfgSrc)) {
 
 if (-not $SkipTaskRegister) {
   $healScript = Join-Path $BaseDir "scripts\self-heal.ps1"
+  $vbsLauncher = Join-Path $BaseDir "scripts\launch-hidden.vbs"
+  $wscriptExe = if ($env:SystemRoot) { Join-Path $env:SystemRoot "System32\wscript.exe" } else { "wscript.exe" }
   $userId = "$env:USERDOMAIN\$env:USERNAME"
   $startBoundary = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ss")
-  $argStr = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$healScript`""
+  $argStr = "//B //Nologo `"$vbsLauncher`" `"$healScript`""
   $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -85,7 +87,7 @@ if (-not $SkipTaskRegister) {
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>powershell.exe</Command>
+      <Command>$([System.Security.SecurityElement]::Escape($wscriptExe))</Command>
       <Arguments>$([System.Security.SecurityElement]::Escape($argStr))</Arguments>
     </Exec>
   </Actions>
@@ -96,19 +98,20 @@ if (-not $SkipTaskRegister) {
 
 if (-not $SkipPatch -and (Test-Path $AsarPath)) {
   $healScript = Join-Path $BaseDir "scripts\self-heal.ps1"
+  $vbsLauncher = Join-Path $BaseDir "scripts\launch-hidden.vbs"
+  $wscriptExe = if ($env:SystemRoot) { Join-Path $env:SystemRoot "System32\wscript.exe" } else { "wscript.exe" }
   if ($NoWait) {
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $healScript -BaseDir $BaseDir -AsarPath $AsarPath -ProcessName $ProcessName -NoWait
   } else {
     $spawnArgs = @(
-      "-WindowStyle", "Hidden",
-      "-NoProfile",
-      "-ExecutionPolicy", "Bypass",
-      "-File", "`"$healScript`"",
+      "//B", "//Nologo",
+      "`"$vbsLauncher`"",
+      "`"$healScript`"",
       "-BaseDir", "`"$BaseDir`"",
       "-AsarPath", "`"$AsarPath`"",
       "-ProcessName", "`"$ProcessName`""
     )
-    Start-Process -FilePath "powershell.exe" -ArgumentList $spawnArgs | Out-Null
+    Start-Process -FilePath $wscriptExe -ArgumentList $spawnArgs | Out-Null
   }
 }
 

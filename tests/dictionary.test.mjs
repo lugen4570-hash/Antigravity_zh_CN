@@ -149,3 +149,29 @@ test('scan-new-strings writes unseen UI candidates without crashing', async () =
   assert.deepEqual(JSON.parse(fs.readFileSync(outPath, 'utf8')), ['Brand Unseen Button']);
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('2.38.0 dictionary entries, glossary, and auto-update candidate filtering work', async () => {
+  const exactMap = JSON.parse(fs.readFileSync(path.resolve('dict/zh-CN.json'), 'utf8'));
+  const patterns = JSON.parse(fs.readFileSync(path.resolve('dict/patterns.json'), 'utf8'));
+  const glossary = JSON.parse(fs.readFileSync(path.resolve('dict/glossary.json'), 'utf8'));
+  assert.ok(Array.isArray(glossary.preserveTerms) && glossary.preserveTerms.includes('Orchestrator'));
+
+  const t = createTranslator({ exactMap, patterns });
+  assert.equal(t.translate('Network secrets'), '网络密钥');
+  assert.equal(t.translate('+ Add secret'), '+ 添加密钥');
+  assert.equal(t.translate('Toggle Developer Tools'), '切换开发者工具');
+  assert.equal(t.translate('Toggle supabase_mcp'), '切换 supabase_mcp');
+  assert.equal(t.translate('Thought for 13s'), '已思考 13s');
+  assert.equal(t.translate('Context window 16% full'), '上下文窗口已用 16%');
+  assert.equal(
+    t.translate('Context window about 7% full, compacted since the last response'),
+    '上下文窗口已用约 7%（自上次回复后已压缩）'
+  );
+  assert.equal(t.translate('9% of the context window used'), '已使用 9% 的上下文窗口');
+  assert.equal(t.translate('Application › General'), '应用程序 › 通用');
+
+  const { shouldAutoTranslateCandidate } = await import('../scripts/auto-update-dict.mjs');
+  assert.equal(shouldAutoTranslateCandidate('New UI Setting Label', glossary.preserveTerms), true);
+  assert.equal(shouldAutoTranslateCandidate('Orchestrator', glossary.preserveTerms), false);
+  assert.equal(shouldAutoTranslateCandidate('Couldn', glossary.preserveTerms), false);
+});

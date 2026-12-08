@@ -131,13 +131,24 @@ function createMainLoader(electron, options = {}) {
 
   const payload = options.payload || readDictPayload(baseDir);
   const buildScript = getBuildInjectionScript(options.buildInjectionScript);
-  const injectionCode = buildScript
+  let injectionCode = buildScript
     ? buildScript({
         exactMap: payload.exactMap,
         patterns: payload.patterns,
         collectMissing: Boolean(config.collectMissing),
       })
     : null;
+
+  const getDictSignature = () => {
+    try {
+      const zhStat = fs.statSync(path.join(baseDir, 'dict', 'zh-CN.json'));
+      const patStat = fs.statSync(path.join(baseDir, 'dict', 'patterns.json'));
+      return `${zhStat.mtimeMs}:${zhStat.size}|${patStat.mtimeMs}:${patStat.size}`;
+    } catch {
+      return '';
+    }
+  };
+  let lastDictSig = options.payload ? '' : getDictSignature();
 
   if (electron.app && typeof electron.app.on === 'function') {
     electron.app.on('web-contents-created', (_event, contents) => {
@@ -171,6 +182,43 @@ function createMainLoader(electron, options = {}) {
         });
       }
     });
+
+    if (!options.payload) {
+      const hotReloadTimer = setInterval(() => {
+        try {
+          const sig = getDictSignature();
+          if (!sig || sig === lastDictSig) return;
+          const nextPayload = readDictPayload(baseDir);
+          if (!nextPayload || typeof nextPayload.exactMap !== 'object' || Object.keys(nextPayload.exactMap).length === 0) {
+            return;
+          }
+          lastDictSig = sig;
+          if (typeof translator.updateDict === 'function') {
+            translator.updateDict(nextPayload.exactMap, nextPayload.patterns);
+          }
+          if (buildScript) {
+            injectionCode = buildScript({
+              exactMap: nextPayload.exactMap,
+              patterns: nextPayload.patterns,
+              collectMissing: Boolean(config.collectMissing),
+            });
+          }
+          if (electron.webContents && typeof electron.webContents.getAllWebContents === 'function') {
+            const updateScript = `if (typeof window.__AGY_I18N_UPDATE__ === 'function') { window.__AGY_I18N_UPDATE__(${JSON.stringify(nextPayload.exactMap)}, ${JSON.stringify(nextPayload.patterns)}); } else if (${JSON.stringify(Boolean(injectionCode))}) { /* will inject on next nav */ }`;
+            for (const wc of electron.webContents.getAllWebContents()) {
+              if (!wc || (typeof wc.isDestroyed === 'function' && wc.isDestroyed())) continue;
+              if (typeof wc.getType === 'function' && wc.getType() === 'webview') continue;
+              const url = typeof wc.getURL === 'function' ? wc.getURL() : '';
+              if (!isTargetAppUrl(url)) continue;
+              Promise.resolve(wc.executeJavaScript(updateScript, true)).catch(() => undefined);
+            }
+          }
+        } catch {
+          // Ignore transient read/reload issues while dict file is being replaced
+        }
+      }, 20000);
+      if (typeof hotReloadTimer.unref === 'function') hotReloadTimer.unref();
+    }
 
     if (config.collectMissing) {
       const flushTimer = setInterval(() => {

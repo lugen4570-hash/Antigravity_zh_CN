@@ -275,6 +275,12 @@ function buildInjectionScript(payload = {}) {
   });
 
   var domTranslator = createDomTranslator(document, window, translator);
+  window.__AGY_I18N_UPDATE__ = function(newExact, newPatterns) {
+    if (typeof translator.updateDict === 'function') {
+      translator.updateDict(newExact, newPatterns);
+      domTranslator.scan(document.body || document.documentElement);
+    }
+  };
   function start() {
     if (document.body || document.documentElement) {
       domTranslator.observe();

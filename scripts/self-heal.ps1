@@ -14,6 +14,7 @@ if (-not (Test-Path $AsarPath)) {
 
 # Fast path before mutex if already patched
 if ((Get-AsarPatchStatus -BaseDir $BaseDir -AsarPath $AsarPath) -eq "patched") {
+  Invoke-DictSyncIfNeeded -BaseDir $BaseDir -AsarPath $AsarPath
   exit 0
 }
 

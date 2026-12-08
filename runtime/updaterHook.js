@@ -74,22 +74,18 @@ function buildRepatchSpawnSpec({
 
   if (platform === 'win32') {
     const scriptPath = path.join(baseDir, 'scripts', 'repatch-after-update.ps1');
-    const psExe = process.env.SystemRoot
-      ? path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-      : 'powershell.exe';
+    const vbsPath = path.join(baseDir, 'scripts', 'launch-hidden.vbs');
+    const wscriptExe = process.env.SystemRoot
+      ? path.join(process.env.SystemRoot, 'System32', 'wscript.exe')
+      : 'wscript.exe';
     return {
       scriptPath,
-      command: process.env.ComSpec || 'cmd.exe',
+      vbsPath,
+      command: wscriptExe,
       args: [
-        '/d',
-        '/c',
-        psExe,
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-WindowStyle',
-        'Hidden',
-        '-File',
+        '//B',
+        '//Nologo',
+        vbsPath,
         scriptPath,
         '-OldPid',
         String(pid),

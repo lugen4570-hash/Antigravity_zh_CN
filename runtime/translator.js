@@ -39,10 +39,40 @@ function createTranslator(options = {}) {
     }
   }
 
-  const compiledPatterns = compilePatterns(options.patterns);
+  let compiledPatterns = compilePatterns(options.patterns);
   const onMissing = typeof options.onMissing === 'function' ? options.onMissing : null;
   const reportedMissing = new Set();
   const counters = { hits: 0, misses: 0 };
+
+  function updateDict(nextExact, nextPatterns) {
+    if (nextExact && typeof nextExact === 'object') {
+      exactMap.clear();
+      const entries = Object.entries(nextExact);
+      for (let i = 0; i < entries.length; i += 1) {
+        const k = entries[i][0];
+        const v = entries[i][1];
+        if (typeof k === 'string' && typeof v === 'string' && v.length > 0) {
+          exactMap.set(k, v);
+        }
+      }
+    }
+    if (Array.isArray(nextPatterns)) {
+      compiledPatterns = compilePatterns(nextPatterns);
+    }
+  }
+
+  function translateCoreDirect(str) {
+    const exactHit = exactMap.get(str);
+    if (exactHit !== undefined) return exactHit;
+    for (let i = 0; i < compiledPatterns.length; i += 1) {
+      const rule = compiledPatterns[i];
+      if (rule.regex.test(str)) {
+        const replaced = str.replace(rule.regex, rule.replace);
+        if (replaced !== str) return replaced;
+      }
+    }
+    return str;
+  }
 
   function hasExact(text) {
     if (typeof text !== 'string') return false;
@@ -60,18 +90,31 @@ function createTranslator(options = {}) {
       return text;
     }
 
-    const exactHit = exactMap.get(core);
-    if (exactHit !== undefined) {
+    if (exactMap.has(core)) {
       counters.hits += 1;
-      return `${leading}${exactHit}${trailing}`;
+      return `${leading}${exactMap.get(core)}${trailing}`;
     }
 
-    for (const rule of compiledPatterns) {
-      if (rule.regex.test(core)) {
-        const replaced = core.replace(rule.regex, rule.replace);
-        if (replaced !== core) {
+    const directHit = translateCoreDirect(core);
+    if (directHit !== core) {
+      counters.hits += 1;
+      return `${leading}${directHit}${trailing}`;
+    }
+
+    if (core.indexOf(' \u203a ') !== -1) {
+      const parts = core.split(' \u203a ');
+      if (parts.length >= 2 && parts.length <= 6) {
+        const mapped = [];
+        let changed = false;
+        for (let i = 0; i < parts.length; i += 1) {
+          const p = parts[i].trim();
+          const tp = translateCoreDirect(p);
+          if (tp !== p) changed = true;
+          mapped.push(tp);
+        }
+        if (changed) {
           counters.hits += 1;
-          return `${leading}${replaced}${trailing}`;
+          return `${leading}${mapped.join(' \u203a ')}${trailing}`;
         }
       }
     }
@@ -92,6 +135,7 @@ function createTranslator(options = {}) {
   return {
     translate,
     hasExact,
+    updateDict,
     stats: () => ({ ...counters }),
   };
 }

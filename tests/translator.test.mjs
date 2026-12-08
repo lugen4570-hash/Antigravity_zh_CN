@@ -87,3 +87,23 @@ test('loadTranslatorFromDir loads dict files and falls back safely when missing'
   assert.equal(loaded.translate('4 tasks'), '4 个任务');
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('translator supports breadcrumbs, identity hits without onMissing, and updateDict', () => {
+  const missed = [];
+  const t = createTranslator({
+    exactMap: {
+      Application: '应用程序',
+      General: '通用',
+      GitHub: 'GitHub',
+    },
+    patterns: [],
+    onMissing: (s) => missed.push(s),
+  });
+  assert.equal(t.translate('Application › General'), '应用程序 › 通用');
+  assert.equal(t.translate('GitHub'), 'GitHub');
+  assert.deepEqual(missed, []);
+
+  t.updateDict({ 'New Dynamic Item': '新动态项' }, [{ pattern: '^(\\d+) tools? enabled$', replace: '已启用 $1 个工具' }]);
+  assert.equal(t.translate('New Dynamic Item'), '新动态项');
+  assert.equal(t.translate('15 tools enabled'), '已启用 15 个工具');
+});

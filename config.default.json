@@ -1,5 +1,12 @@
 {
   "enabled": true,
   "collectMissing": true,
-  "toastOnLock": true
+  "toastOnLock": true,
+  "autoUpdateDict": {
+    "enabled": true,
+    "provider": "auto",
+    "maxStringsPerRun": 500,
+    "batchSize": 15,
+    "timeoutMs": 12000
+  }
 }
